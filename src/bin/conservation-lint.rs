@@ -37,11 +37,17 @@ fn main() {
 
     if cli.json {
         println!("{}", lint_crate_json(&cli.crate_dir));
+        if lint_crate(&cli.crate_dir)
+            .iter()
+            .any(|d| d.level == DiagnosticLevel::Error)
+        {
+            std::process::exit(1);
+        }
     } else {
         let diagnostics = lint_crate(&cli.crate_dir);
 
         if diagnostics.is_empty() {
-            println!("conservation-lint: No issues found. Crate appears to conserve.");
+            println!("conservation-lint: No issues found by the three checks.");
             return;
         }
 

@@ -12,9 +12,9 @@ This tool tests that hypothesis by statically analyzing source code to find nume
 
 | Check | Description | Code |
 |-------|-------------|------|
-| **Sum Conservation** | Constants with `TOTAL`, `SUM`, or `WEIGHT` in their name must equal the sum of related sub-component constants. | `conservation-lint::sum-conservation` |
-| **Test Count Assertion** | Comments like `// 15 tests` are verified against actual `#[test]` function count. | `conservation-lint::test-count` |
-| **Entropy Conservation** | Probability distribution arrays/vectors should sum to approximately 1.0. | `conservation-lint::entropy-conservation` |
+| **Sum Conservation** | A constant `X_TOTAL` or `X_SUM` must equal the sum of the constants named `X` or `X_...` in the same file. | `conservation-lint::sum-conservation` |
+| **Test Count Assertion** | Comments like `// 15 tests` are checked against the number of `#[test]` functions in the same file. | `conservation-lint::test-count` |
+| **Entropy Conservation** | Decimal arrays on a line, or in a function, named like a distribution (`prob`, `dist`, `weight`) should sum to about 1.0. | `conservation-lint::entropy-conservation` |
 
 ## Installation
 

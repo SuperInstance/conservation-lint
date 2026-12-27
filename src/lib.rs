@@ -29,7 +29,21 @@ pub fn lint_crate(crate_dir: &Path) -> Vec<Diagnostic> {
     let extractor = SourceExtractor::new();
     let data = extractor.extract_crate(crate_dir);
     let checker = ConservationChecker::new();
-    checker.check(&data)
+    let mut diagnostics = checker.check(&data);
+    let failed = |message: String| Diagnostic {
+        code: Some("conservation-lint::not-checked".to_string()),
+        ..Diagnostic::error(message)
+    };
+    for path in &data.unreadable {
+        diagnostics.push(failed(format!("could not read {}", path.display())));
+    }
+    if data.files_scanned == 0 {
+        diagnostics.push(failed(format!(
+            "no .rs files under {}/src, so nothing was checked",
+            crate_dir.display()
+        )));
+    }
+    diagnostics
 }
 
 /// Run checks and return JSON string of diagnostics.

@@ -1,6 +1,6 @@
 [package]
 name = "conservation-lint"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "A cargo-compatible linter that verifies conservation laws across Rust crates at build time"
 license = "MIT"

@@ -36,7 +36,7 @@ const SCORE_TOTAL: f64 = 50.0;
 "#,
     )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics
+    let errors: Vec<_> = diagnostics
         .iter()
         .filter(|d| d.level == DiagnosticLevel::Error)
         .collect();
@@ -66,7 +66,7 @@ const SCORE_TOTAL: f64 = 50.0;
 "#,
     )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics
+    let errors: Vec<_> = diagnostics
         .iter()
         .filter(|d| d.level == DiagnosticLevel::Error)
         .collect();
@@ -138,7 +138,7 @@ fn test_c() {}
 fn test_empty_crate_is_clean() {
     let crate_dir = make_crate(&[("src/lib.rs", "pub fn hello() {}")]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics
+    let errors: Vec<_> = diagnostics
         .iter()
         .filter(|d| d.level == DiagnosticLevel::Error)
         .collect();
@@ -197,7 +197,7 @@ const WEIGHT_TOTAL: f64 = 1.0;
 "#,
     )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics
+    let errors: Vec<_> = diagnostics
         .iter()
         .filter(|d| d.level == DiagnosticLevel::Error)
         .collect();
@@ -230,7 +230,7 @@ const REGION_SOUTH: i64 = 60;
     let has_sum_check = diagnostics.iter().any(|d| {
         d.code
             .as_ref()
-            .map_or(false, |c| c.contains("sum-conservation"))
+            .is_some_and(|c| c.contains("sum-conservation"))
     });
     assert!(
         has_sum_check,
@@ -291,7 +291,7 @@ fn test_one() {}
     let diagnostics = lint_crate(crate_dir.path());
     let test_warnings: Vec<_> = diagnostics
         .iter()
-        .filter(|d| d.code.as_ref().map_or(false, |c| c.contains("test-count")))
+        .filter(|d| d.code.as_ref().is_some_and(|c| c.contains("test-count")))
         .collect();
     assert!(
         test_warnings.len() >= 2,
@@ -354,7 +354,7 @@ const WEIGHT_TOTAL: i64 = 0;
 "#,
     )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics
+    let errors: Vec<_> = diagnostics
         .iter()
         .filter(|d| d.level == DiagnosticLevel::Error)
         .collect();
@@ -398,10 +398,6 @@ fn test_against_topological_sort_agent_rs() {
         diagnostics
     );
     // Should extract constants and run checks without crashing
-    assert!(
-        true,
-        "Linting topological-sort-agent-rs completed successfully"
-    );
 }
 
 // ── Test 19: Real repo - gpu-annealing ──
@@ -416,7 +412,7 @@ fn test_against_gpu_annealing() {
     let diagnostics = lint_crate(repo_path);
     println!("Diagnostics for gpu-annealing: {:#?}", diagnostics);
     // gpu-annealing has ConservationAnnealing with total tracking — check if we find anything
-    let _errors: Vec<_> = diagnostics
+    let errors: Vec<_> = diagnostics
         .iter()
         .filter(|d| d.level == DiagnosticLevel::Error)
         .collect();
@@ -424,6 +420,5 @@ fn test_against_gpu_annealing() {
         .iter()
         .filter(|d| d.level == DiagnosticLevel::Warning)
         .collect();
-    println!("Errors: {}, Warnings: {}", _errors.len(), _warnings.len());
-    assert!(true, "Linting gpu-annealing completed successfully");
+    println!("Errors: {}, Warnings: {}", errors.len(), _warnings.len());
 }
