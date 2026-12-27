@@ -1,7 +1,7 @@
 //! Conservation checker: verifies extracted data against conservation laws.
 
 use crate::diagnostic::{Diagnostic, DiagnosticLevel};
-use crate::extractor::{ExtractedData, Constant};
+use crate::extractor::{Constant, ExtractedData};
 
 /// The kind of conservation check performed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,17 +56,31 @@ impl ConservationChecker {
 
         // Group constants: find totals and their sub-components
         // A "total" constant must end with TOTAL/SUM/WEIGHT or have it as a suffix after _
-        let totals: Vec<&Constant> = constants.iter().filter(|c| {
-            let name = c.name.to_uppercase();
-            name.ends_with("_TOTAL") || name.ends_with("_SUM") || name.ends_with("_WEIGHT")
-                || name == "TOTAL" || name == "SUM" || name == "WEIGHT"
-        }).collect();
+        let totals: Vec<&Constant> = constants
+            .iter()
+            .filter(|c| {
+                let name = c.name.to_uppercase();
+                name.ends_with("_TOTAL")
+                    || name.ends_with("_SUM")
+                    || name.ends_with("_WEIGHT")
+                    || name == "TOTAL"
+                    || name == "SUM"
+                    || name == "WEIGHT"
+            })
+            .collect();
 
-        let non_totals: Vec<&Constant> = constants.iter().filter(|c| {
-            let name = c.name.to_uppercase();
-            !(name.ends_with("_TOTAL") || name.ends_with("_SUM") || name.ends_with("_WEIGHT")
-                || name == "TOTAL" || name == "SUM" || name == "WEIGHT")
-        }).collect();
+        let non_totals: Vec<&Constant> = constants
+            .iter()
+            .filter(|c| {
+                let name = c.name.to_uppercase();
+                !(name.ends_with("_TOTAL")
+                    || name.ends_with("_SUM")
+                    || name.ends_with("_WEIGHT")
+                    || name == "TOTAL"
+                    || name == "SUM"
+                    || name == "WEIGHT")
+            })
+            .collect();
 
         for total_const in &totals {
             // Find sub-components that share a naming prefix
@@ -81,22 +95,28 @@ impl ConservationChecker {
             } else if total_name == "TOTAL" || total_name == "SUM" || total_name == "WEIGHT" {
                 ""
             } else {
-                total_name.trim_end_matches("TOTAL")
+                total_name
+                    .trim_end_matches("TOTAL")
                     .trim_end_matches("SUM")
                     .trim_end_matches("WEIGHT")
                     .trim_matches('_')
-            }.trim_matches('_').to_string();
+            }
+            .trim_matches('_')
+            .to_string();
 
             if base.is_empty() {
                 continue;
             }
 
             // Find sub-components whose names start with the base prefix
-            let sub_components: Vec<&&Constant> = non_totals.iter().filter(|c| {
-                let name = c.name.to_uppercase();
-                // Match if the constant name starts with the base prefix
-                name.starts_with(&base) || name.contains(&base)
-            }).collect();
+            let sub_components: Vec<&&Constant> = non_totals
+                .iter()
+                .filter(|c| {
+                    let name = c.name.to_uppercase();
+                    // Match if the constant name starts with the base prefix
+                    name.starts_with(&base) || name.contains(&base)
+                })
+                .collect();
 
             if sub_components.is_empty() {
                 // No sub-components found — skip this total
@@ -107,9 +127,10 @@ impl ConservationChecker {
             let expected = total_const.value;
 
             if (actual_sum - expected).abs() > self.tolerance {
-                let sub_names: Vec<String> = sub_components.iter().map(|c| {
-                    format!("{}={}", c.name, c.value)
-                }).collect();
+                let sub_names: Vec<String> = sub_components
+                    .iter()
+                    .map(|c| format!("{}={}", c.name, c.value))
+                    .collect();
 
                 diagnostics.push(Diagnostic {
                     level: DiagnosticLevel::Error,
@@ -175,9 +196,7 @@ impl ConservationChecker {
                     }),
                     rendered: Some(format!(
                         "Comment: \"{}\" — expected {} tests, found {}",
-                        assertion.raw_comment,
-                        assertion.expected_count,
-                        data.test_function_count
+                        assertion.raw_comment, assertion.expected_count, data.test_function_count
                     )),
                 });
             } else {

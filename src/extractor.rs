@@ -82,9 +82,7 @@ impl SourceExtractor {
         for entry in WalkDir::new(&src_dir)
             .into_iter()
             .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.path().extension().map(|ext| ext == "rs").unwrap_or(false)
-            })
+            .filter(|e| e.path().extension().map(|ext| ext == "rs").unwrap_or(false))
         {
             let path = entry.path().to_path_buf();
             if let Ok(content) = std::fs::read_to_string(&path) {
@@ -141,7 +139,8 @@ impl SourceExtractor {
             for caps in array_re.captures_iter(line) {
                 let values_str = &caps[1];
                 let values: Vec<&str> = values_str.split(',').map(|s| s.trim()).collect();
-                let parsed: Vec<f64> = values.iter()
+                let parsed: Vec<f64> = values
+                    .iter()
                     .filter_map(|v| v.parse::<f64>().ok())
                     .collect();
 
@@ -201,10 +200,7 @@ pub fn group_constants_by_base(constants: &[Constant]) -> HashMap<String, Vec<&C
                 .to_string()
         } else {
             // Check if this looks like a sub-component (has a category prefix)
-            name.split('_')
-                .next()
-                .unwrap_or(&name)
-                .to_string()
+            name.split('_').next().unwrap_or(&name).to_string()
         };
 
         groups.entry(base).or_default().push(constant);

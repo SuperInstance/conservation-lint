@@ -14,13 +14,13 @@
 //!
 //! Outputs findings as JSON in cargo-diagnostic format, compatible with `cargo`'s message pipeline.
 
+pub mod checker;
 pub mod diagnostic;
 pub mod extractor;
-pub mod checker;
 
+pub use checker::{CheckKind, CheckResult, ConservationChecker};
 pub use diagnostic::{Diagnostic, DiagnosticLevel, Location, Span};
 pub use extractor::{Constant, ExtractedData, SourceExtractor};
-pub use checker::{CheckResult, CheckKind, ConservationChecker};
 
 use std::path::Path;
 
@@ -42,6 +42,7 @@ pub fn lint_crate_json(crate_dir: &Path) -> String {
             code: Some("conservation-lint::internal".to_string()),
             location: None,
             rendered: None,
-        }]).unwrap()
+        }])
+        .unwrap()
     })
 }

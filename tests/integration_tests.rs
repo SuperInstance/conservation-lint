@@ -3,14 +3,18 @@
 //! 17 tests covering all checkers, edge cases, and real-world scenarios.
 
 use conservation_lint::*;
+use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;
-use std::fs;
 
 // Helper: create a temp crate with given source files
 fn make_crate(files: &[(&str, &str)]) -> TempDir {
     let dir = TempDir::new().unwrap();
-    fs::write(dir.path().join("Cargo.toml"), "[package]\nname=\"test-crate\"\nversion=\"0.1.0\"\nedition=\"2021\"\n").unwrap();
+    fs::write(
+        dir.path().join("Cargo.toml"),
+        "[package]\nname=\"test-crate\"\nversion=\"0.1.0\"\nedition=\"2021\"\n",
+    )
+    .unwrap();
     fs::create_dir_all(dir.path().join("src")).unwrap();
     for (name, content) in files {
         fs::write(dir.path().join(name), content).unwrap();
@@ -22,37 +26,53 @@ fn make_crate(files: &[(&str, &str)]) -> TempDir {
 
 #[test]
 fn test_detects_sum_conservation_violation() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 const SCORE_A: f64 = 10.0;
 const SCORE_B: f64 = 20.0;
 const SCORE_C: f64 = 15.0;
 const SCORE_TOTAL: f64 = 50.0;
-"#),
-    ]);
+"#,
+    )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Error).collect();
-    assert!(!errors.is_empty(), "Should detect sum conservation violation");
+    let _errors: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Error)
+        .collect();
+    assert!(
+        !errors.is_empty(),
+        "Should detect sum conservation violation"
+    );
     assert!(errors[0].message.contains("SCORE_TOTAL"));
-    assert!(errors[0].code.as_ref().unwrap().contains("sum-conservation"));
+    assert!(errors[0]
+        .code
+        .as_ref()
+        .unwrap()
+        .contains("sum-conservation"));
 }
 
 // ── Test 2: Sum conservation passes when correct ──
 
 #[test]
 fn test_sum_conservation_passes() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 const SCORE_A: f64 = 10.0;
 const SCORE_B: f64 = 20.0;
 const SCORE_C: f64 = 20.0;
 const SCORE_TOTAL: f64 = 50.0;
-"#),
-    ]);
+"#,
+    )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Error).collect();
+    let _errors: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Error)
+        .collect();
     assert!(errors.is_empty(), "Should have no errors when sums match");
-    let notes: Vec<_> = diagnostics.iter()
+    let notes: Vec<_> = diagnostics
+        .iter()
         .filter(|d| d.level == DiagnosticLevel::Note && d.message.contains("Conservation OK"))
         .collect();
     assert!(!notes.is_empty(), "Should have passing conservation note");
@@ -62,8 +82,9 @@ const SCORE_TOTAL: f64 = 50.0;
 
 #[test]
 fn test_detects_test_count_mismatch() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 // 15 tests
 pub fn something() {}
 
@@ -74,19 +95,25 @@ mod tests {
     #[test]
     fn test_two() {}
 }
-"#),
-    ]);
+"#,
+    )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let warnings: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Warning).collect();
-    assert!(warnings.iter().any(|w| w.message.contains("Test count assertion") && w.message.contains("15")));
+    let warnings: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Warning)
+        .collect();
+    assert!(warnings
+        .iter()
+        .any(|w| w.message.contains("Test count assertion") && w.message.contains("15")));
 }
 
 // ── Test 4: Test count assertion matches ──
 
 #[test]
 fn test_test_count_matches() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 // 3 tests
 
 #[test]
@@ -95,10 +122,11 @@ fn test_a() {}
 fn test_b() {}
 #[test]
 fn test_c() {}
-"#),
-    ]);
+"#,
+    )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let notes: Vec<_> = diagnostics.iter()
+    let notes: Vec<_> = diagnostics
+        .iter()
         .filter(|d| d.level == DiagnosticLevel::Note && d.message.contains("Test count OK"))
         .collect();
     assert!(!notes.is_empty(), "Should confirm test count matches");
@@ -108,11 +136,12 @@ fn test_c() {}
 
 #[test]
 fn test_empty_crate_is_clean() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", "pub fn hello() {}"),
-    ]);
+    let crate_dir = make_crate(&[("src/lib.rs", "pub fn hello() {}")]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Error).collect();
+    let _errors: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Error)
+        .collect();
     assert!(errors.is_empty(), "Empty crate should have no errors");
 }
 
@@ -122,11 +151,14 @@ fn test_empty_crate_is_clean() {
 fn test_scans_multiple_files() {
     let crate_dir = make_crate(&[
         ("src/lib.rs", "pub mod models;"),
-        ("src/models.rs", r#"
+        (
+            "src/models.rs",
+            r#"
 const WEIGHT_A: f64 = 0.3;
 const WEIGHT_B: f64 = 0.7;
 const WEIGHT_TOTAL: f64 = 1.0;
-"#),
+"#,
+        ),
     ]);
     let extractor = SourceExtractor::new();
     let data = extractor.extract_crate(crate_dir.path());
@@ -138,12 +170,13 @@ const WEIGHT_TOTAL: f64 = 1.0;
 
 #[test]
 fn test_integer_constants() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 const MAX_NODES: usize = 100;
 const BATCH_SIZE: usize = 32;
-"#),
-    ]);
+"#,
+    )]);
     let extractor = SourceExtractor::new();
     let data = extractor.extract_crate(crate_dir.path());
     assert_eq!(data.constants.len(), 2);
@@ -154,37 +187,55 @@ const BATCH_SIZE: usize = 32;
 
 #[test]
 fn test_weight_conservation_violation() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 const WEIGHT_INPUT: f64 = 0.4;
 const WEIGHT_HIDDEN: f64 = 0.3;
 const WEIGHT_OUTPUT: f64 = 0.2;
 const WEIGHT_TOTAL: f64 = 1.0;
-"#),
-    ]);
+"#,
+    )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Error).collect();
+    let _errors: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Error)
+        .collect();
     // 0.4 + 0.3 + 0.2 = 0.9 != 1.0
-    assert!(!errors.is_empty(), "Should detect WEIGHT conservation violation");
+    assert!(
+        !errors.is_empty(),
+        "Should detect WEIGHT conservation violation"
+    );
 }
 
 // ── Test 9: SUM prefix conservation ──
 
 #[test]
 fn test_sum_prefix_conservation() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 const REGION_NORTH_SUM: i64 = 100;
 const REGION_NORTH: i64 = 40;
 const REGION_SOUTH: i64 = 60;
-"#),
-    ]);
+"#,
+    )]);
     let diagnostics = lint_crate(crate_dir.path());
     // Both sub-components share "REGION" base — total is REGION_NORTH_SUM = 100
-    let _notes: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Note).collect();
+    let _notes: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Note)
+        .collect();
     // Should at least find the SUM constant and check it
-    let has_sum_check = diagnostics.iter().any(|d| d.code.as_ref().map_or(false, |c| c.contains("sum-conservation")));
-    assert!(has_sum_check, "Should check sum conservation for SUM constants");
+    let has_sum_check = diagnostics.iter().any(|d| {
+        d.code
+            .as_ref()
+            .map_or(false, |c| c.contains("sum-conservation"))
+    });
+    assert!(
+        has_sum_check,
+        "Should check sum conservation for SUM constants"
+    );
 }
 
 // ── Test 10: Diagnostic JSON serialization ──
@@ -210,13 +261,14 @@ fn test_diagnostic_json_roundtrip() {
 
 #[test]
 fn test_lint_crate_json_output() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 const VAL_TOTAL: i64 = 100;
 const VAL_A: i64 = 50;
 const VAL_B: i64 = 40;
-"#),
-    ]);
+"#,
+    )]);
     let json = lint_crate_json(crate_dir.path());
     let parsed: Vec<Diagnostic> = serde_json::from_str(&json).unwrap();
     assert!(!parsed.is_empty());
@@ -226,32 +278,38 @@ const VAL_B: i64 = 40;
 
 #[test]
 fn test_multiple_test_count_assertions() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 // 5 tests
 // 10 tests
 
 #[test]
 fn test_one() {}
-"#),
-    ]);
+"#,
+    )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let test_warnings: Vec<_> = diagnostics.iter()
+    let test_warnings: Vec<_> = diagnostics
+        .iter()
         .filter(|d| d.code.as_ref().map_or(false, |c| c.contains("test-count")))
         .collect();
-    assert!(test_warnings.len() >= 2, "Should flag both mismatched assertions");
+    assert!(
+        test_warnings.len() >= 2,
+        "Should flag both mismatched assertions"
+    );
 }
 
 // ── Test 13: Static constants also extracted ──
 
 #[test]
 fn test_static_constants_extracted() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 static GLOBAL_SUM: i64 = 42;
 const LOCAL_VAL: i64 = 10;
-"#),
-    ]);
+"#,
+    )]);
     let extractor = SourceExtractor::new();
     let data = extractor.extract_crate(crate_dir.path());
     assert_eq!(data.constants.len(), 2);
@@ -263,11 +321,12 @@ const LOCAL_VAL: i64 = 10;
 
 #[test]
 fn test_pub_const_extracted() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 pub const MAX_SIZE: usize = 1024;
-"#),
-    ]);
+"#,
+    )]);
     let extractor = SourceExtractor::new();
     let data = extractor.extract_crate(crate_dir.path());
     assert_eq!(data.constants.len(), 1);
@@ -287,14 +346,18 @@ fn test_custom_tolerance() {
 
 #[test]
 fn test_zero_value_constants() {
-    let crate_dir = make_crate(&[
-        ("src/lib.rs", r#"
+    let crate_dir = make_crate(&[(
+        "src/lib.rs",
+        r#"
 const OFFSET: i64 = 0;
 const WEIGHT_TOTAL: i64 = 0;
-"#),
-    ]);
+"#,
+    )]);
     let diagnostics = lint_crate(crate_dir.path());
-    let _errors: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Error).collect();
+    let _errors: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Error)
+        .collect();
     // Zero total with no sub-components matching should not error
     assert!(errors.is_empty());
 }
@@ -325,11 +388,20 @@ fn test_against_topological_sort_agent_rs() {
     }
     let diagnostics = lint_crate(repo_path);
     // This repo has 15 #[test] functions and no conservation constants — should be clean or have notes only
-    let _errors: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Error).collect();
+    let _errors: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Error)
+        .collect();
     // It shouldn't have conservation violations (no TOTAL/SUM/WEIGHT constants)
-    println!("Diagnostics for topological-sort-agent-rs: {:#?}", diagnostics);
+    println!(
+        "Diagnostics for topological-sort-agent-rs: {:#?}",
+        diagnostics
+    );
     // Should extract constants and run checks without crashing
-    assert!(true, "Linting topological-sort-agent-rs completed successfully");
+    assert!(
+        true,
+        "Linting topological-sort-agent-rs completed successfully"
+    );
 }
 
 // ── Test 19: Real repo - gpu-annealing ──
@@ -344,8 +416,14 @@ fn test_against_gpu_annealing() {
     let diagnostics = lint_crate(repo_path);
     println!("Diagnostics for gpu-annealing: {:#?}", diagnostics);
     // gpu-annealing has ConservationAnnealing with total tracking — check if we find anything
-    let _errors: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Error).collect();
-    let _warnings: Vec<_> = diagnostics.iter().filter(|d| d.level == DiagnosticLevel::Warning).collect();
+    let _errors: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Error)
+        .collect();
+    let _warnings: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.level == DiagnosticLevel::Warning)
+        .collect();
     println!("Errors: {}, Warnings: {}", _errors.len(), _warnings.len());
     assert!(true, "Linting gpu-annealing completed successfully");
 }

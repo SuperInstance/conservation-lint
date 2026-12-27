@@ -78,11 +78,7 @@ impl Diagnostic {
     }
 
     pub fn at(mut self, file: PathBuf, line: usize, column: usize) -> Self {
-        self.location = Some(Location {
-            file,
-            line,
-            column,
-        });
+        self.location = Some(Location { file, line, column });
         self
     }
 
