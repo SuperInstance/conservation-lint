@@ -41,6 +41,12 @@ pub struct ExtractedData {
     pub constants: Vec<Constant>,
     pub test_count_assertions: Vec<TestCountAssertion>,
     pub test_function_count: usize,
+    /// `#[test]` functions counted in each file.
+    #[serde(default)]
+    pub test_functions_by_file: HashMap<PathBuf, usize>,
+    /// Paths that could not be read, so were not checked.
+    #[serde(default)]
+    pub unreadable: Vec<PathBuf>,
     pub distribution_patterns: Vec<DistributionPattern>,
     pub files_scanned: usize,
 }
@@ -52,17 +58,22 @@ pub struct SourceExtractor {
     test_count_comment_re: Regex,
 }
 
+impl Default for SourceExtractor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SourceExtractor {
     pub fn new() -> Self {
         Self {
             // Match const and static declarations with numeric values
             const_re: Regex::new(
-                r"(?m)^\s*(?:pub\s+)?(?:const|static)\s+(\w+)\s*:\s*\w+\s*=\s*(-?\d+\.?\d*(?:_\d+)*)\s*;"
-            ).unwrap(),
+                r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:const|static)\s+(\w+)\s*:\s*\w+\s*=\s*(-?\d+(?:_\d+)*(?:\.\d+(?:_\d+)*)?)\s*;",
+            )
+            .unwrap(),
             // Match #[test] function declarations
-            test_fn_re: Regex::new(
-                r"#\[test\]"
-            ).unwrap(),
+            test_fn_re: Regex::new(r"(?m)^\s*#\[(?:\w+::)*test\b").unwrap(),
             // Match test count assertions in comments: "// N tests" or "// N test cases"
             test_count_comment_re: Regex::new(
                 r"//\s*(\d+)\s+tests?"
@@ -79,17 +90,26 @@ impl SourceExtractor {
             return data;
         }
 
-        for entry in WalkDir::new(&src_dir)
-            .into_iter()
-            .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.path().extension().map(|ext| ext == "rs").unwrap_or(false)
-            })
-        {
+        for entry in WalkDir::new(&src_dir) {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    let path = e.path().unwrap_or(&src_dir).to_path_buf();
+                    data.unreadable.push(path);
+                    continue;
+                }
+            };
+            if entry.path().extension().is_none_or(|ext| ext != "rs") || entry.file_type().is_dir()
+            {
+                continue;
+            }
             let path = entry.path().to_path_buf();
-            if let Ok(content) = std::fs::read_to_string(&path) {
-                data.files_scanned += 1;
-                self.extract_from_file(&content, &path, &mut data);
+            match std::fs::read_to_string(&path) {
+                Ok(content) => {
+                    data.files_scanned += 1;
+                    self.extract_from_file(&content, &path, &mut data);
+                }
+                Err(_) => data.unreadable.push(path),
             }
         }
 
@@ -102,24 +122,27 @@ impl SourceExtractor {
             let name = caps[1].to_string();
             let value_str = caps[2].replace('_', "");
             if let Ok(value) = value_str.parse::<f64>() {
-                let line = self.find_line_number(content, &caps[0]);
+                let line = line_of(content, caps.get(1).map_or(0, |m| m.start()));
                 data.constants.push(Constant {
                     name,
                     value,
                     file: path.to_path_buf(),
                     line,
-                    is_integer: value_str.contains('.') == false,
+                    is_integer: !value_str.contains('.'),
                 });
             }
         }
 
         // Count test functions
-        data.test_function_count += self.test_fn_re.find_iter(content).count();
+        let tests = self.test_fn_re.find_iter(content).count();
+        data.test_function_count += tests;
+        data.test_functions_by_file
+            .insert(path.to_path_buf(), tests);
 
         // Extract test count assertions from comments
         for caps in self.test_count_comment_re.captures_iter(content) {
             if let Ok(count) = caps[1].parse::<usize>() {
-                let line = self.find_line_number(content, &caps[0]);
+                let line = line_of(content, caps.get(1).map_or(0, |m| m.start()));
                 data.test_count_assertions.push(TestCountAssertion {
                     expected_count: count,
                     file: path.to_path_buf(),
@@ -141,15 +164,27 @@ impl SourceExtractor {
             for caps in array_re.captures_iter(line) {
                 let values_str = &caps[1];
                 let values: Vec<&str> = values_str.split(',').map(|s| s.trim()).collect();
-                let parsed: Vec<f64> = values.iter()
+                let parsed: Vec<f64> = values
+                    .iter()
                     .filter_map(|v| v.parse::<f64>().ok())
                     .collect();
 
-                if parsed.len() >= 2 && parsed.iter().all(|&v| v >= 0.0 && v <= 1.0) {
+                let func_name = self.find_function_name(content, line_num);
+                // Only arrays that are named like a distribution, and hold
+                // decimals, are read as one.
+                let context =
+                    format!("{} {}", line, func_name.as_deref().unwrap_or("")).to_lowercase();
+                let named = ["prob", "dist", "weight"]
+                    .iter()
+                    .any(|k| context.contains(k));
+                if named
+                    && values_str.contains('.')
+                    && parsed.len() == values.len()
+                    && parsed.iter().all(|&v| (0.0..=1.0).contains(&v))
+                {
                     let sum: f64 = parsed.iter().sum();
-                    if (sum - 1.0).abs() < 0.01 || (sum > 0.0 && sum < 2.0) {
+                    if sum > 0.0 && sum < 2.0 {
                         // Find the enclosing function name
-                        let func_name = self.find_function_name(content, line_num);
                         data.distribution_patterns.push(DistributionPattern {
                             file: path.to_path_buf(),
                             line: line_num + 1,
@@ -161,13 +196,6 @@ impl SourceExtractor {
                 }
             }
         }
-    }
-
-    fn find_line_number(&self, content: &str, substr: &str) -> usize {
-        content
-            .find(substr)
-            .map(|pos| content[..pos].lines().count() + 1)
-            .unwrap_or(0)
     }
 
     fn find_function_name(&self, content: &str, line_index: usize) -> Option<String> {
@@ -201,14 +229,16 @@ pub fn group_constants_by_base(constants: &[Constant]) -> HashMap<String, Vec<&C
                 .to_string()
         } else {
             // Check if this looks like a sub-component (has a category prefix)
-            name.split('_')
-                .next()
-                .unwrap_or(&name)
-                .to_string()
+            name.split('_').next().unwrap_or(&name).to_string()
         };
 
         groups.entry(base).or_default().push(constant);
     }
 
     groups
+}
+
+/// One-based line number of a byte offset.
+fn line_of(content: &str, pos: usize) -> usize {
+    content[..pos].matches('\n').count() + 1
 }

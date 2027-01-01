@@ -14,13 +14,13 @@
 //!
 //! Outputs findings as JSON in cargo-diagnostic format, compatible with `cargo`'s message pipeline.
 
+pub mod checker;
 pub mod diagnostic;
 pub mod extractor;
-pub mod checker;
 
+pub use checker::{CheckKind, CheckResult, ConservationChecker};
 pub use diagnostic::{Diagnostic, DiagnosticLevel, Location, Span};
 pub use extractor::{Constant, ExtractedData, SourceExtractor};
-pub use checker::{CheckResult, CheckKind, ConservationChecker};
 
 use std::path::Path;
 
@@ -29,7 +29,21 @@ pub fn lint_crate(crate_dir: &Path) -> Vec<Diagnostic> {
     let extractor = SourceExtractor::new();
     let data = extractor.extract_crate(crate_dir);
     let checker = ConservationChecker::new();
-    checker.check(&data)
+    let mut diagnostics = checker.check(&data);
+    let failed = |message: String| Diagnostic {
+        code: Some("conservation-lint::not-checked".to_string()),
+        ..Diagnostic::error(message)
+    };
+    for path in &data.unreadable {
+        diagnostics.push(failed(format!("could not read {}", path.display())));
+    }
+    if data.files_scanned == 0 {
+        diagnostics.push(failed(format!(
+            "no .rs files under {}/src, so nothing was checked",
+            crate_dir.display()
+        )));
+    }
+    diagnostics
 }
 
 /// Run checks and return JSON string of diagnostics.
@@ -42,6 +56,7 @@ pub fn lint_crate_json(crate_dir: &Path) -> String {
             code: Some("conservation-lint::internal".to_string()),
             location: None,
             rendered: None,
-        }]).unwrap()
+        }])
+        .unwrap()
     })
 }

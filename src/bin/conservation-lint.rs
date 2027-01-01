@@ -29,16 +29,25 @@ fn main() {
     }
 
     if !cli.crate_dir.join("Cargo.toml").exists() {
-        eprintln!("Warning: {:?} does not appear to be a Rust crate (no Cargo.toml)", cli.crate_dir);
+        eprintln!(
+            "Warning: {:?} does not appear to be a Rust crate (no Cargo.toml)",
+            cli.crate_dir
+        );
     }
 
     if cli.json {
         println!("{}", lint_crate_json(&cli.crate_dir));
+        if lint_crate(&cli.crate_dir)
+            .iter()
+            .any(|d| d.level == DiagnosticLevel::Error)
+        {
+            std::process::exit(1);
+        }
     } else {
         let diagnostics = lint_crate(&cli.crate_dir);
 
         if diagnostics.is_empty() {
-            println!("conservation-lint: No issues found. Crate appears to conserve.");
+            println!("conservation-lint: No issues found by the three checks.");
             return;
         }
 
@@ -57,9 +66,11 @@ fn main() {
             };
 
             let code = diag.code.as_deref().unwrap_or("conservation-lint");
-            let loc = diag.location.as_ref().map(|l| {
-                format!("{}:{}:{}", l.file.display(), l.line, l.column)
-            }).unwrap_or_else(|| "<no location>".to_string());
+            let loc = diag
+                .location
+                .as_ref()
+                .map(|l| format!("{}:{}:{}", l.file.display(), l.line, l.column))
+                .unwrap_or_else(|| "<no location>".to_string());
 
             println!("[{}] [{}] {}: {}", level_str, code, loc, diag.message);
 
@@ -75,7 +86,12 @@ fn main() {
         }
 
         println!("\n--- Summary ---");
-        println!("Errors: {} | Warnings: {} | Total: {}", errors, warnings, diagnostics.len());
+        println!(
+            "Errors: {} | Warnings: {} | Total: {}",
+            errors,
+            warnings,
+            diagnostics.len()
+        );
 
         if errors > 0 {
             std::process::exit(1);
